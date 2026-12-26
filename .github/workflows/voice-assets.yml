@@ -1,0 +1,31 @@
+name: Package browser voice model
+on:
+  push:
+    paths:
+      - .github/workflows/voice-assets.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and split official sherpa-onnx v2.0.4 browser model
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/voice"
+          mkdir -p "$dir" couple/voice
+          curl -fsSL --retry 3 -o "$dir/model.tar.bz2" https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-wasm-simd-2.0.4-sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2
+          echo "318bc5904533f2ce9c983721630170a8297235590ad2deea92f197414313b0dc  $dir/model.tar.bz2" | sha256sum -c -
+          tar -xjf "$dir/model.tar.bz2" -C "$dir"
+          src=$(dirname "$(find "$dir" -name sherpa-onnx-tts.js -print -quit)")
+          cp "$src"/sherpa-onnx-tts.js "$src"/sherpa-onnx-wasm-main-tts.{js,wasm} couple/voice/
+          split -d -b 16M "$src/sherpa-onnx-wasm-main-tts.data" couple/voice/part
+          curl -fsSL -o couple/voice/LICENSE.txt https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE
+          git add couple/voice/
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Package verified ZipVoice assets for local browser inference"
+          git push origin HEAD:main
