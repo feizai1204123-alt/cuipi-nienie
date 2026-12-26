@@ -1,0 +1,33 @@
+name: Prepare local cartoon inference
+on:
+  push:
+    paths: ['.github/workflows/doll-assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cartoon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p couple/toon
+          cd couple/toon
+          fetch() {
+            curl -fsSL --retry 3 "$1" -o "$2"
+            echo "$3  $2" | sha256sum -c -
+          }
+          fetch 'https://registry.npmjs.org/@litertjs/core/-/core-2.6.0.tgz' /tmp/core.tgz 93293a3b6c9413e5023bc7713a7e7c3d06a4db8b07001580dfcd390e72b4942a
+          fetch 'https://registry.npmjs.org/@litertjs/wasm-utils/-/wasm-utils-2.6.0.tgz' /tmp/utils.tgz 932c3f440332f87eef12cda562f96eb516bae46aea91d537519e0d4206611211
+          tar -xOf /tmp/core.tgz package/dist/index.js | sed 's|@litertjs/wasm-utils|./utils.js|' > core.js
+          tar -xzf /tmp/core.tgz --strip-components=2 package/wasm/litert_wasm_compat_internal.js package/wasm/litert_wasm_compat_internal.wasm
+          tar -xOf /tmp/utils.tgz package/dist/index.js > utils.js
+          fetch 'https://raw.githubusercontent.com/google-ai-edge/LiteRT/main/LICENSE' LICENSE.txt c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+          sourceurl=https://raw.githubusercontent.com/TheCyperpunk/faceappp/b15b039bcd748d0222121cfefb1835b5bfb094d8/assets/models
+          fetch "$sourceurl/toon3d.tflite" toon3d.tflite 3e0884a7ba4fb1c29fa3763733d3851c81f5ae10869c18e14a0238a362a7b896
+          curl -fsSL --retry 3 "$sourceurl/NOTICE.md" -o NOTICE.txt
+          echo 'LiteRT.js 2.6.0, Apache License 2.0. Rewritten wasm-utils import to use the local copy.' >> NOTICE.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .
+          git diff --staged --quiet || (git commit -m 'Add verified local portrait inference assets and notices' && git push)
