@@ -149,14 +149,15 @@ body:has(#tools:not([hidden])){touch-action:auto}
 </style>
 <div id="voices">
 <div id="capture">
-<p>用平时的声音说 4～9 秒普通话，自动生成三句 AI 配音。比如「今天阳光真好，我想和你一起去公园散步，再吃个冰淇淋。」</p>
-<label id="consent"><input id="own" type="checkbox">这是我本人的声音，我同意用它合成游戏台词。样音只送到当前游戏服务，不保存原录音。</label>
+<p>请用自己的声音读完下面这段话，约 5～9 秒。</p>
+<p id="sampleLine" style="font-size:16px;color:#8b3349;background:#ffe4e1;padding:9px 14px;border-radius:14px;font-weight:700;">今天阳光真好，我们一起去公园散步吧。</p>
+<p>首次生成需加载约 200 MB，建议使用 Wi-Fi。合成期间请保持网页打开。录音在设备上处理，不上传。</p>
+<label id="consent"><input id="own" type="checkbox">我确认是本人声音，同意合成三句 AI 配音。</label>
 <div class="row"><button class="hot" id="makeVoice">录一段，生成三句</button><button id="loadVoice">选录音</button></div>
 <input id="importVoice" type="file" accept="audio/*" hidden>
 <meter hidden id="level" max="1"></meter>
 <p id="words"></p>
 </div>
-<p id="offline" hidden>这是随身播放版。可导入电脑版生成的角色包，或使用内置配音。</p>
 <p id="tip" role="status"></p>
 <div id="takes"></div>
 <div id="approve" hidden><div class="row"><button id="useVoice" class="hot">用这组声音</button><button id="discard">放弃</button></div></div>
@@ -1703,10 +1704,10 @@ function restoreLocal(){
 function stopSample(){if(previewSource){try{previewSource.stop()}catch{}previewSource=null}}
 function openTools(photo){
  stamp++;stopVoice();releaseAll();notice('');emotion=1;moodStart=-9;
- el('tools').hidden=false;el('title').textContent=names[person]+(photo?'的造型':'的原声');
+ el('tools').hidden=false;el('title').textContent=names[person]+(photo?'的造型':'的 AI 配音');
  el('maker').hidden=!photo;el('voices').hidden=photo;listVoices();applyLook()
 }
-function closeTools(){
+function closeTools(){if((working||draft||rec)&&!confirm('退出会丢弃未保存的录音和配音，确定退出吗？'))return;
  stamp++;working=false;controller?.abort();draft=null;el('words').textContent='';el('own').checked=false;pending=false;stopSample();if(rec)finish(true);el('tools').hidden=true;el('pick').value='';el('importVoice').value='';listVoices()
 }
 el('closeTools').onclick=closeTools;
@@ -1770,25 +1771,18 @@ function finish(cancel){
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pending)stamp++;pending=false;stopSample();finish(true);listVoices()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTools()});
 
-const keyVoice='';
+const keyVoice='device';
 let draft=null,working=false,controller;
 const words=['宝宝，我错啦，对不起呀。','别不开心啦，我陪着你呢。','来，给你一个大大的抱抱！'];
-el('offline').hidden=!!keyVoice;
-if(!keyVoice){
- el('loadVoice').hidden=true;
- el('capture').querySelector('p').textContent='这里可以录制 4 到 9 秒普通话样音。下载后交给自己的电脑合成三句配音，再导入角色包。';
- el('consent').lastChild.textContent='我正在录制本人声音，样音只保存在本机。';
- el('offline').textContent='手机端可直接导入电脑生成的角色包。';
-}
-if(keyVoice&&!navigator.mediaDevices?.getUserMedia){
+if(!navigator.mediaDevices?.getUserMedia){
  el('makeVoice').hidden=true;
- el('capture').querySelector('p').textContent='请先用手机录音机录 4 到 9 秒普通话，再选录音。仅在可信的私人网络使用，样音经局域网传给配对电脑。'
+ el('capture').querySelector('p').textContent='请用系统录音机读下面的文字，再选取录音，也可以在 Safari 或 Chrome 打开链接录音。'
 }
 el('makeVoice').onclick=()=>{if(rec)finish(false);else if(el('own').checked)record(0);else notice('请先确认是本人录音并同意合成')};
 el('loadVoice').onclick=()=>{if(!el('own').checked)return notice('请先确认是本人录音并同意合成');el('importVoice').click()};
 function showVoice(){
  const list=el('takes');list.replaceChildren();const busy=!!rec||pending||working;
- el('own').disabled=busy;el('loadVoice').disabled=busy;el('makeVoice').disabled=working||pending;
+ el('own').disabled=busy;el('loadVoice').disabled=busy||!!draft;el('makeVoice').disabled=working||pending||!!draft;
  el('makeVoice').classList.toggle('live',!!rec);
  el('makeVoice').textContent=working?'正在合成三句…':rec?(keyVoice?'停止并生成':'停止录音'):pending?'准备录音…':keyVoice?'录一段，生成三句':'录制本人样音';
  el('approve').hidden=!draft;el('useVoice').disabled=busy;el('discard').disabled=busy;
@@ -1810,27 +1804,41 @@ async function unpack(s){
  return {pcm,rate:24000,wav:s}
 }
 async function createSet(pcm,rate){
- if(pcm.length<rate*2.6)return notice('请说长一点，推荐 4 到 9 秒');
+ if(pcm.length<rate*3.2)return notice('请说长一点，推荐 4 到 9 秒');
  if(!el('own').checked)return notice('需要本人授权才能生成');
- if(!keyVoice){
-  let a=new ArrayBuffer(44+2*pcm.length),v=new DataView(a);
-  function tag(p,s){for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i))}
-  tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
-  for(let [p,n] of [[4,a.byteLength-8],[16,16],[24,rate],[28,rate*2],[40,a.byteLength-44]])v.setUint32(p,n,true);
-  for(let [p,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(p,n,true);
-  for(let i=0;i<pcm.length;i++)v.setInt16(44+i*2,32767*pcm[i],true);
-  const b=el('words');b.replaceChildren();let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([a],{type:'audio/wav'}));link.download='我的声音.wav';link.textContent='保存样音到设备';b.append(link);
-  notice('录好了，请保存样音后再关闭');return
- }
- let id=++stamp;working=true;draft=null;listVoices();notice('正在识别普通话和音色，生成后可先试听…');
- controller=new AbortController();
+
+ const id=++stamp;working=true;draft=null;listVoices();stopSample();notice('正在准备配音…');
+ let w,deadline,ref=el('sampleLine').textContent;
  try{
- let response=await fetch('/voice',{method:'POST',headers:{'X-Rate':String(rate),'X-Game':keyVoice,'X-Own':'yes','Content-Type':'application/octet-stream'},body:pcm,signal:controller.signal});
- let result=await response.json();if(!response.ok)throw Error(result.error||'请重试');
- let data=await Promise.all(result.clips.map(unpack));if(id!==stamp)return;
- draft=data;el('words').textContent='识别到「'+result.text+'」';notice('已生成三句新台词，试听后点「用这组声音」')
- }catch(err){if(id===stamp)notice(err.message.includes('请')?err.message:'生成失败，请确认本机语音服务正在运行')}
- finally{if(id===stamp){working=false;listVoices()}}
+  const samples=await new Promise((resolve,reject)=>{
+   w=new Worker('./voice/worker.js');
+   controller={abort(){reject(Error('cancelled'))}};
+   deadline=setTimeout(()=>reject(Error('合成超时，请在网络稳定时重试。')),480000);
+   w.onerror=()=>reject(Error('设备可用内存不足或模型加载失败，请用系统浏览器重试。'));
+   w.onmessage=({data})=>{
+    if(id!==stamp)return;
+    if(data.status)notice(data.status);
+    else if(data.error)reject(Error('模型未加载或设备不兼容，请用新版 Safari 或 Chrome 重试。'));
+    else if(data.clips)resolve(data.clips)
+   };
+   w.postMessage({pcm,rate,ref,words},[pcm.buffer])
+  });
+  if(id!==stamp)return;
+  draft=samples.map(packVoice);
+  notice('AI 配音已生成。试听后点「用这组声音」。');
+ }catch(e){if(id===stamp)notice(e.message.includes('请')?e.message:'生成失败，请重新打开页面再试')}
+ finally{clearTimeout(deadline);w?.terminate();if(id===stamp){controller=null;working=false;listVoices()}}
+}
+function packVoice(pcm){
+ const a=new ArrayBuffer(44+2*pcm.length),v=new DataView(a);
+ function tag(p,s){for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i))}
+ tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+ for(let [p,n] of [[4,a.byteLength-8],[16,16],[24,24000],[28,48000],[40,a.byteLength-44]])v.setUint32(p,n,true);
+ for(let [p,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(p,n,true);
+ for(let i=0;i<pcm.length;i++)v.setInt16(44+i*2,32767*pcm[i],true);
+ let binary='',bytes=new Uint8Array(a);
+ for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return {pcm,rate:24000,wav:btoa(binary)}
 }
 function storeSet(data){
  stopSample();takes[person]=data;current=-1;voiceSince=-1e5;turn=0;draft=null;
