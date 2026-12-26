@@ -1,0 +1,15 @@
+# Model notice
+
+`toon3d.tflite` is converted (FP32, fixed 288x288 input, shape ops folded for
+the GPU delegate) from the DCT-Net
+portrait stylisation model by Alibaba DAMO Academy, licensed under the
+Apache License 2.0:
+
+- Source: ModelScope `damo/cv_unet_person-image-cartoon-3d_compound-models`
+- Paper: Men et al., "DCT-Net: Domain-Calibrated Translation for Portrait
+  Stylization", SIGGRAPH 2022. https://arxiv.org/abs/2207.02426
+
+Modifications: only the `cartoon_h.pb` (head) graph was used, converted to
+TensorFlow Lite (float32 weights, static input shape). Include the Apache 2.0 license text and
+this notice in the app's open-source licenses screen.
+LiteRT.js 2.6.0, Apache License 2.0. Rewritten wasm-utils import to use the local copy.
