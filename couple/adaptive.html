@@ -145,8 +145,9 @@ body:has(#tools:not([hidden])){touch-action:auto}
 #tools .ex.chosen{border:1px solid #ee7b86;color:#ab344c;background:#ffe3e5}
 #tools .swatch{height:11px;width:11px;box-shadow:inset 0 -1px 2px #361c3636;border-radius:50%;margin-right:4px;background:var(--fabric)}
 #maker #photoNote{margin:8px 2px;text-align:center;font-size:12px;color:#8b5854}
-#maker #tune{font-size:13px;color:#9f5260;font-weight:600;min-height:27px;margin:4px 0}
-#maker #soft{flex:1;accent-color:#ef6072;min-width:45px;touch-action:pan-y}
+#maker #tune,#maker #formTune{font-size:13px;color:#9f5260;font-weight:600;min-height:28px;margin:4px 0}
+#maker #soft,#maker #fullness{flex:1;accent-color:#ef6072;min-width:45px;touch-action:pan-y}
+#maker #autoFace{font-size:12px;color:#a74754;background:#ffebe3;padding:5px 9px;min-height:30px}
 #maker summary{cursor:pointer;padding:10px;border-radius:15px;text-align:center;font-size:14px;background:#fff0ec;color:#944353;font-weight:650}
 #maker summary::marker{color:#e88379}
 #maker details[open] summary{margin-bottom:9px}
@@ -173,6 +174,7 @@ body:has(#tools:not([hidden])){touch-action:auto}
 <button id="choose" class="hot">用我的照片做捏捏</button>
 <p id="photoNote">选一张露出肩膀和衣领的单人正面照<br>仅在本机处理，请使用获准使用的照片</p>
 <div class="row" id="tune" hidden>更像本人<input aria-label="可爱程度" type="range" id="soft" min="0" max="100" value="58"/>更软萌</div>
+<div class="row" id="formTune" hidden>清瘦<input aria-label="脸颊饱满度" type="range" id="fullness" min="-100" max="100" value="0"/>圆润<button id="autoFace" title="恢复照片中的脸型">按原照</button></div>
 <details id="adjust"><summary>微调衣服和配饰</summary>
 <div id="tweaks">
 <label>上衣<select id="coat"><option value="auto">按照片</option><option value="tee">圆领衫</option><option value="suit">西装</option><option value="hoodie">连帽卫衣</option><option value="collar">翻领衫</option><option value="vneck">V 领衫</option><option value="jacket">夹克外套</option></select></label>
@@ -233,7 +235,7 @@ function sparkle(c,x,y,w,col,rot=0){
  c.save();c.translate(x,y);c.rotate(rot);c.scale(w,w);
  paint(c,'M0 -1Q.13 -.15 .82 0Q.13 .13 0 1Q-.15 .13 -.82 0Q-.15 -.15 0 -1',col);c.restore()
 }
-const S=2,W=360,H=360,OY=204,cache=[];
+const S=devicePixelRatio>2?3:2,W=360,H=360,OY=204,cache=[];
 function coord(c){c.setTransform(S,0,0,S,W*S/2,OY*S)}
 function sdf(x,y){
  const head=1-(x/127)**2-((y+60)/126)**2;
@@ -439,7 +441,7 @@ function resize(){
  let side=w>h*1.42;
  zoom=max(.2,min(w/366,(h-(side?88:138))/349,1.65));
  vw=w;vh=h;cx=w/2;cy=h*.5+29*zoom;
- dpr=min(2.35,devicePixelRatio||1,1450/max(h,w));
+ dpr=min(3,devicePixelRatio||1,2130/max(h,w));
  world.style.width=w+'px';world.style.height=h+'px';world.width=Math.round(w*dpr);world.height=Math.round(h*dpr);
  const top=cy-187*zoom,base=cy+144*zoom;
  speak.style.top=max(22,top*.47)+'px';guide.style.top=min(h-20,base+(h-base)*.57)+'px'
@@ -1039,34 +1041,111 @@ function dollHug(c){
  }
 }
 
+// Map the person's cheek and jaw profile back onto the stylized head. All
+// widths below are relative to the span between the two cheekbones.
+function portraitShape(m,d,soft,fullness=0){
+ const limit=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+ const ramp=x=>{x=limit(x,0,1);return x*x*(3-2*x)};
+ const safe=(v,def)=>Number.isFinite(v)?v:def;
+ soft=limit(safe(soft,.58),0,1);
+ fullness=limit(safe(fullness,0),-1,1);
+ const eyeY=safe(m.eyeY,-41);
+ const chin=limit(safe(m.chin,157+(-eyeY-41)/.74),95,216);
+ function profile(oval,origin,height,span,undo){
+  if(!Array.isArray(oval)||oval.length!==36||!(height>0&&span>0))return null;
+  const rows=[];
+  for(let k=6;k<=18;k++){
+   const a=oval[k],b=oval[36-k];
+   if(!Array.isArray(a)||!Array.isArray(b))return null;
+   const z=((a[1]+b[1])*.5-origin)/height;
+   // The v1/v2 mesh includes a small intentional cheek inflation. Undo
+   // it before measuring, so softening a second time won't erase taper.
+   const w=Math.abs(a[0]-b[0])/span/(undo?1+.075*limit(1.8*z,0,1):1);
+   if(!Number.isFinite(z+w)||Math.abs(z)>3||w>1.7)return null;
+   if(!rows.length||z>rows[rows.length-1].z+.002)rows.push({z,w});
+  }
+  if(rows.length<8||rows[0].z>.2||rows[rows.length-1].z<.965)return null;
+  return z=>{
+   const idx=rows.findIndex(p=>p.z>=z);
+   if(idx<=0)return rows[0].w;
+   const a=rows[idx-1],b=rows[idx];
+   return a.w+(b.w-a.w)*(z-a.z)/(b.z-a.z)
+  }
+ }
+ const source=profile(m.jaw,eyeY,60-eyeY,203,true);
+ const rendered=profile(d.oval,d.oy,d.bottom,d.sw,false);
+ const at=(z,ref)=>source?source(z):ref;
+ // Separate lower-face length from taper: a long face can also have a
+ // square jaw. The forehead measurement is less sensitive to head pitch.
+ const forehead=limit((eyeY-safe(m.jaw?.[0]?.[1],eyeY-68))/.9,44,115);
+ const length=Math.tanh(.60*(chin-163)/15+.40*(forehead+chin-243)/16);
+ const cheeks=Math.tanh((at(.48,.932)-.932)/.058);
+ const jaw=Math.tanh((at(.765,.726)-.726)/.092);
+ const roundness=.42*cheeks+.58*jaw;
+ const E=limit(-54-8.4*length+2.2*roundness+13*(soft-.58)+4.5*fullness,-69,-39);
+ const hw=limit(94-3.7*length+2.9*roundness+6.4*(soft-.58)+3.5*fullness,84,104);
+ function fit(z,ref){
+  const target=at(z,ref);
+  // A previous save lacks the second contour, so only recover a fraction
+  // of the deviation from the neutral width in that case.
+  const ratio=rendered&&source
+   ? .77*(target-rendered(z))+.19*(target-ref)
+   : .54*(target-ref);
+  return limit(ratio/Math.max(ref,.61),-.108,.108);
+ }
+ const cheek=fit(.35,.97);
+ const flank=fit(.56,.90);
+ const angle=fit(.72,.777);
+ const tip=.55*fit(.84,.58)+.45*fit(.895,.47);
+ const widthAt=z=>{
+  if(z<=0)return 1;
+  const correction=cheek*ramp(z/.35)+(flank-cheek)*ramp((z-.35)/.21)
+    +(angle-flank)*ramp((z-.56)/.16)+(tip-angle)*ramp((z-.72)/.19);
+  const padding=soft*(.075*ramp(z/.56)-.025*ramp((z-.65)/.35));
+  const manual=fullness*(.090*ramp(z/.65)-.022*ramp((z-.74)/.26));
+  // Smoothly release the correction below the chin to leave long hair intact.
+  return 1+limit(correction+padding+manual,-.14,.17)*(1-ramp((z-.99)/.51))
+ };
+ return {E,hw,widthAt}
+}
+
 const plushMemo=new WeakMap();
 function plushHead(c,m){
  const d=m.paint;
  let pixels=plushMemo.get(d);
  if(!pixels){
-  const raw=atob(d.data);pixels=Uint8ClampedArray.from(raw,s=>s.charCodeAt(0));plushMemo.set(d,pixels)
+  const raw=atob(d.data);pixels=new Uint8ClampedArray(raw.length);
+  for(let i=0;i<raw.length;i++)pixels[i]=raw.charCodeAt(i);
+  plushMemo.set(d,pixels)
  }
  const {ox,oy,sw,bottom,top}=d,soft=look.soft;
- const E=clamp(-52+.38*(m.eyeY+41)+15*(soft-.58),-68,-39), hw=89+soft*9;
+ const {E,hw,widthAt}=portraitShape(m,d,soft,look.fullness??0);
+ const sz=d.size||288,ratio=sz/288,stride=sz*4,edge=S*W;
  const tx=sw/(2*hw),ty=bottom/(60-E), hairHeight=clamp((oy-top)/tx,106,190+E),ht=clamp((oy-top)/hairHeight,tx*.88,tx*1.5);
- const img=surface(720),g=img.getContext('2d'),paint=g.createImageData(720,720),dst=paint.data;
+ const img=surface(edge),g=img.getContext('2d'),paint=g.createImageData(edge,edge),dst=paint.data;
  const eyes=d.eyes.map(([x,y])=>[(x-ox)/tx,E+(y-oy)/ty]);
  const mx=(d.mouth[0]-ox)/tx,my=E+(d.mouth[1]-oy)/ty;
  const smileHalf=clamp(d.mouthWidth/(2*tx),14,57);
  const uClamp=x=>min(1,max(0,x));
- for(let j=10;j<703;j++){
-  let v=(j/2-OY-E),z=v/(60-E),y=v+E;
+ const tinted=[0,1].every(i=>{
+  const [ex,ey]=d.eyes[i];let sum=0;
+  for(let k=0;k<12;k++)sum+=pixels[4*(Math.floor((ey+2+k*.59)*ratio)*sz+Math.floor((ex+(i?1:-1)*8)*ratio))+1];
+  return sum/12<m.skin[1]*.56
+ });
+ const shield=tinted||look.glasses;
+ for(let j=5*S;j<352*S;j++){
+  let v=(j/S-OY-E),z=v/(60-E),y=v+E;
   const srcY=oy+v*(v>0?ty:lerp(ty,ht,uClamp(-v/83)));
-  let t=uClamp((v+26)/88),waist=1+soft*.134*t;
-  for(let i=16;i<706;i++){
-   const x=i/2-180,ax=abs(x),cheek=uClamp((116-ax)/28);
-   let u=ox+x*tx/waist,b=srcY;
+  const waist=widthAt(z);
+  for(let i=7*S;i<353*S;i++){
+   const x=i/S-180,ax=abs(x),cheek=uClamp((hw+28-ax)/39);
+   let u=ox+x*tx/lerp(1,waist,cheek),b=srcY;
    // Preserve the length of hair away from the jaw.
    if(v>0)b=lerp(b,oy+v*tx,uClamp((ax-99)/24)*uClamp(v/90));
    const eye=eyes[+(x>0)];
    const dx=x-eye[0],dy=y-eye[1],r2=dx*dx/1530+dy*dy/780;
    if(r2<1.7){
-    const amt=(.07+.225*soft)*uClamp(1.13-r2*.77);
+    const amt=(tinted?.035:shield?.105+.112*soft:.12+.215*soft)*uClamp(1.13-r2*.77);
     u-=dx*tx*amt;
     b-=dy*ty*amt*1.19
    }
@@ -1075,14 +1154,15 @@ function plushHead(c,m){
     u+=(x-mx)*tx*lip*soft*.40;
     b+=((y-my)*.1+5.9*uClamp(((x-mx)/smileHalf)**2))*ty*lip
    }
-   if(!(u>0&&u<286&&b>0&&b<286))continue;
-   let a=u|0,f=b|0,uu=u-a,vv=b-f,idx=4*(a+288*f),k=4*(j*720+i);
+   u=u*ratio-.5;b=b*ratio-.5;
+   if(!(u>0&&u<sz-1&&b>0&&b<sz-1))continue;
+   let a=u|0,f=b|0,uu=u-a,vv=b-f,idx=4*(a+sz*f),k=4*(j*edge+i);
    let a0=(1-uu)*(1-vv),a1=uu*(1-vv),a2=(1-uu)*vv,a3=uu*vv;
-   const alpha=(pixels[idx+3]*a0+pixels[idx+7]*a1+pixels[idx+1155]*a2+pixels[idx+1159]*a3);
+   const alpha=(pixels[idx+3]*a0+pixels[idx+7]*a1+pixels[idx+stride+3]*a2+pixels[idx+stride+7]*a3);
    if(alpha<22)continue;
-   const d0=pixels[idx+3]*a0/alpha,d1=pixels[idx+7]*a1/alpha,d2=pixels[idx+1155]*a2/alpha,d3=pixels[idx+1159]*a3/alpha;
+   const d0=pixels[idx+3]*a0/alpha,d1=pixels[idx+7]*a1/alpha,d2=pixels[idx+stride+3]*a2/alpha,d3=pixels[idx+stride+7]*a3/alpha;
    for(let n=0;n<3;n++){
-    const k0=idx+n,tone=pixels[k0]*d0+pixels[k0+4]*d1+pixels[k0+1152]*d2+pixels[k0+1156]*d3;
+    const k0=idx+n,tone=pixels[k0]*d0+pixels[k0+4]*d1+pixels[k0+stride]*d2+pixels[k0+stride+4]*d3;
     dst[k+n]=tone*(n===0?1.048:1.012)+(n===0?2:n===1?2:1);
    }
    const cap=1-(x/149)**2-((y+64)/133)**2;
@@ -1092,10 +1172,10 @@ function plushHead(c,m){
   }
  }
  // Keep narrow gaps between outer locks and temples in shadow.
- for(let j=2*(OY+Math.round(E)-21);j<2*(OY+35);j++){
+ for(let j=S*(OY+Math.round(E)-21);j<S*(OY+35);j++){
   for(const s of [-1,1]){
-   const p=4*(j*720+360),ix=k=>p+4*k*s;
-   let start=130,end=276;
+   const p=4*(j*edge+edge/2),ix=k=>p+4*k*s;
+   let start=65*S,end=138*S;
    while(start<end&&dst[ix(start)+3]>195)start++;
    while(end>start&&dst[ix(end)+3]<195)end--;
    if(end-start<9)continue;
@@ -1109,12 +1189,26 @@ function plushHead(c,m){
   }
  }
  g.putImageData(paint,0,0);coord(g);g.globalCompositeOperation='source-atop';
- for(const [x,y] of eyes){
-  mist(g,x*1.4,y+25,38,23,'#ff666474');
-  mist(g,x*1.48,y+18,32,13,'#fff2d644')
+ for(let i=0;i<2;i++){
+  const [x,y]=eyes[i];
+  mist(g,x*1.45,y+26,41,23,'#ff63696e');
+  mist(g,x*1.53,y+20,28,13,'#fff2d650');
+  if(!tinted&&d.irises){
+   const iris=d.irises[i],a=x+clamp(((iris[0]-ox)/tx-x)*1.25,-6,6),b=y+clamp((E+(iris[1]-oy)/ty-y)*1.24,-3,3);
+   const k=4*(Math.round((b+OY)*S)*edge+Math.round((a+180)*S));
+   if(dst[k+1]<118&&dst[k+3]>200){
+    mist(g,a-2.5,b-2,4.5,3.8,'#fff3cf77');
+    oval(g,a-2.6,b-2.2,1.55,1.44,'#fffef4ed');
+    oval(g,a+2.8,b+1.6,.79,.77,'#fff9dedd')
+   }
+  }
  }
  mist(g,-64,-148,109,51,'#ffc57b35',-.45);
  mist(g,0,-99,121,105,'#fff1be12');
+ mist(g,mx-3,my+5,smileHalf*.40,1.45,'#fff2de85');
+ // A softly lit toy edge without outlining the individual hair strands.
+ mist(g,-hw+11,E+20,17,48,'#ffdbc32b',-.18);
+ mist(g,hw-8,E+14,21,50,'#833a3420',.13);
  // The portrait matte can leave a sliver behind the ears. Add shaded temple hair only on that side.
  const data=atob(m.hair);
  for(let s of [-1,1]){
@@ -1122,23 +1216,27 @@ function plushHead(c,m){
   for(let j=78;j<105;j++)for(let i=47;i<72;i++)if(data.charCodeAt(86+i*s+172*j)>124)n++;
   if(n>105){
    const hair=hairColor(m);
-   oval(c,s*95,E+20,16,38,linear(c,0,E-18,0,E+57,tint(hair,[20,6,16],.6),tint(hair,[36,10,19],.45),tint(hair,[91,49,37],.34)),.05*s)
+   oval(c,s*hw,E+20,16,38,linear(c,0,E-18,0,E+57,tint(hair,[20,6,16],.6),tint(hair,[36,10,19],.45),tint(hair,[91,49,37],.34)),.05*s)
+  }else{
+   const hair=hairColor(m);
+   oval(c,s*(hw-1),E+2,hw*.072,17,tint(hair,[48,22,19],.29),s*.07)
   }
  }
  c.save();c.shadowColor='#48141955';c.shadowBlur=12;c.shadowOffsetY=7;c.drawImage(img,-180,-OY,360,360);c.restore();
+ img.width=img.height=1;
  // Sample each eyelid on its own face so the blink follows its angle and skin tone.
- const lids=eyes.map(([x,y])=>{
+ const lids=shield?null:eyes.map(([x,y])=>{
   const w=65,h=39,layer=surface(w*2,h*2),l=layer.getContext('2d');
   const patch=l.createImageData(w*2,h*2);
   for(let j=0;j<h*2;j++)for(let i=0;i<w*2;i++){
    const u=i/2-w/2,v=j/2-h/2;
    const r=(u/30)**2+((v+1)/18)**2;
    if(r>=1)continue;
-   const px=clamp(Math.round(2*(x+180+u)),1,718);
+   const px=clamp(Math.round(S*(x+180+u)),1,edge-2);
    const d=(v-2+4*(1-(u/22)**2));
    const q=(d>0?1:-1)*Math.sqrt(abs(d)*5.75+110*(1-r)**.55);
-   const py=clamp(Math.round(2*(OY+y+q)),1,718);
-   const k=4*(j*w*2+i),sample=4*(py*720+px);
+   const py=clamp(Math.round(S*(OY+y+q)),1,edge-2);
+   const k=4*(j*w*2+i),sample=4*(py*edge+px);
    for(let n=0;n<3;n++)patch.data[k+n]=dst[sample+n];
    patch.data[k+3]=255*clamp((1-r)*3.4)
   }
@@ -1146,15 +1244,15 @@ function plushHead(c,m){
   stroke(l,'M-19 3 Q-2 -8 19 3','#542d2b',3.1);
   return layer
  });
- plushHead.pose={eyes,mx,my,smileHalf,lids};
+ plushHead.pose={eyes,mx,my,smileHalf,lids,earX:hw*1.02*widthAt(.34),earY:E+(60-E)*.37};
 }
 function dollDetails(c){
  const m=look.mesh,p=plushHead.pose;
  const y=p?p.eyes[0][1]:m.eyeY;
  const earrings=look.jewels==='off'?[false,false]:look.jewels==='pair'?[true,true]:look.jewels==='one'?[true,false]:m.outfit?.earrings||[false,false];
  for(let i=0;i<2;i++)if(earrings[i]){
-  let x=(i?1:-1)*(p?96:111);
-  c.save();c.translate(x,y+(p?42:30));
+  let x=(i?1:-1)*(p?p.earX:111);
+  c.save();c.translate(x,p?p.earY:y+30);
   const gold=linear(c,-6,0,6,0,'#8f5038','#fff1b2','#cea267','#fff1a7','#995539');
   stroke(c,'M-3 0C-9 15 8 15 3 0',gold,2.4);
   if(earrings[0]&&earrings[1])oval(c,0,11,4.7,4.9,radial(c,-1,9,6,'#fff','#fff8e5','#e9bda4','#9a644d'));
@@ -1165,7 +1263,7 @@ function dollDetails(c){
 function plushReact(c){
  const {eyes,mx,my,smileHalf:r,lids}=plushHead.pose;
  let pressure=clamp(max(press,shake*.7));
- if(el('tools').hidden&&(pressure>.52||(!reduced&&time%4.21>4.11))){
+ if(lids&&el('tools').hidden&&(pressure>.52||(!reduced&&time%4.21>4.11))){
   for(let i=0;i<2;i++)c.drawImage(lids[i],eyes[i][0]-32.5,eyes[i][1]-19.5,65,39);
  }
  if(pressure>.18){
@@ -1239,7 +1337,7 @@ function individualized(c){
  if(look.marked)oval(c,-58,y+22,2.2,2.2,'#4a2326');
  c.restore();
  if(look.marked){c.save();c.translate(-113,y+37);stroke(c,'M-2 -2C-15 5 -8 17 1 14Q8 12 7 3','#f9ecdd',3.2);c.restore()}
- const img=surface(720),fc=img.getContext('2d');coord(fc);
+ const img=surface(W*S),fc=img.getContext('2d');coord(fc);
  if(look.style===3)actualHair(fc,m);else shadeHair(fc);
  expression.front=img
 }
@@ -1409,13 +1507,14 @@ function faceBlank(c){
  c.save();c.shadowColor='#8d473964';c.shadowBlur=11;c.shadowOffsetY=9;shadeHair(c);c.restore()
 }
 function prepBoy(){
- let core=surface(W*S,H*S),shell=surface(W*S,H*S);
+ let core=cache[3]?.core||surface(W*S,H*S),shell=cache[3]?.shell||surface(W*S,H*S);
  const c=core.getContext('2d'),gl=shell.getContext('2d');coord(c);coord(gl);
+ c.clearRect(-180,-OY,W,H);gl.clearRect(-180,-OY,W,H);gl.globalCompositeOperation='source-over';
  costume(c);
  // Translucent sugar film. The painted character underneath stays intact.
  gl.drawImage(core,-180,-OY,W,H);
  gl.globalCompositeOperation='source-atop';
- gl.fillStyle=linear(gl,-95,-146,83,113,'#fff5bc32','#ffd0cf0c','#ff9dbe21');gl.fillRect(-180,-OY,W,H);
+ gl.fillStyle=linear(gl,-95,-146,83,113,'#fff5bc25','#ffd0cf02','#ff9dbe14');gl.fillRect(-180,-OY,W,H);
  stroke(gl,'M-128 -81Q-129 -121 -85 -140 M-68 -152Q-35 -171 9 -168','#fff6cf56',5.5);
  oval(gl,-94,-121,13,3.8,'#fff2bf99',-.71);oval(gl,-111,-104,4,2.9,'#fff4d9a6',-.8);
  stroke(gl,'M97 -25Q96 -4 87 8','#fff9ed81',4.2);
@@ -1549,6 +1648,7 @@ prepBoy();controlIcons();renew(3);requestAnimationFrame(frame);
 
 
 const el=id=>document.getElementById(id);
+el('portrait').width=el('portrait').height=W*S;
 const defaults=[{...original},{...original,style:2,marked:false,suit:false,h:1,eye:1.12}];
 let profiles=defaults.map(a=>({...a})),takes=[[],[]],rec=null,pending=false,stamp=0,db=null,importSlot=0,previewSource=null;
 function notice(t){el('photoTip').textContent=t;el('tip').textContent=t}
@@ -1606,7 +1706,10 @@ for(let id of ['glasses','suit','marked'])el(id).onclick=()=>{look[id]=!look[id]
 const outfits=['coat','pattern','jewels','jewel'],namesForFabric={tee:'圆领衫',suit:'西装',jacket:'外套',collar:'翻领衫',vneck:'V 领衫',hoodie:'连帽卫衣'};
 function statusOutfit(look){
  const m=look.mesh;
- if(m&&!m.paint&&!el('photoTip').textContent)notice('当前是旧版造型。重新选照片即可生成新版捏捏。');
+ if(m&&!m.paint?.size&&!el('photoTip').textContent)notice('已保留旧造型。重新选择原照，就能补上高清细节。');
+ el('formTune').hidden=!m?.paint;
+ el('fullness').value=Math.round((look.fullness||0)*100);
+ el('autoFace').disabled=!look.fullness;
  el('adjust').hidden=!m?.outfit;
  el('oldStyle').hidden=!!m?.paint||!m;
  el('spot').classList.toggle('hot',!!look.spot);
@@ -1618,7 +1721,7 @@ function statusOutfit(look){
  el('choose').textContent=look.mesh?.paint?'换照片做捏捏':'用我的照片做捏捏';
  if(!m){
   const ctx=el('portrait').getContext('2d');
-  ctx.save();ctx.resetTransform();ctx.clearRect(0,0,720,720);
+  ctx.save();ctx.resetTransform();ctx.scale(S/2,S/2);ctx.clearRect(0,0,720,720);
   ctx.translate(360,300);ctx.scale(2.25,2.25);ctx.rotate(-.11);
   ctx.fillStyle='white';ctx.shadowColor='#b550553b';ctx.shadowBlur=32;ctx.shadowOffsetY=18;
   ctx.beginPath();ctx.roundRect(-79,-72,158,158,18);ctx.fill();ctx.shadowColor='transparent';
@@ -1649,7 +1752,9 @@ function waitForImage(busy){
 }
 function updateClothes(a,m,point,pts,rgb,profile){
  const t=m.paint;
- if(t&&(![t.ox,t.oy,t.sw,t.bottom,t.top,t.mouthWidth].every(n=>Number.isFinite(n)&&n>=0&&n<=288)||t.sw<70||t.bottom<50||!pts(t.eyes,2)||!point(t.mouth)||typeof t.data!=='string'||t.data.length!==442368||atob(t.data).length!==331776))throw Error();
+ const size=t?.size??288;
+ if(t&&(![288,512].includes(size)||![t.ox,t.oy,t.sw,t.bottom,t.top,t.mouthWidth].every(n=>Number.isFinite(n)&&n>=0&&n<=288)||t.sw<70||t.bottom<50||!pts(t.eyes,2)||!point(t.mouth)||typeof t.data!=='string'||t.data.length!==4*Math.ceil(size*size*4/3)||atob(t.data).length!==size*size*4||(t.oval&&!pts(t.oval,36))||(t.irises&&!pts(t.irises,2))))throw Error();
+ if(Number.isFinite(a.fullness))profile.fullness=clamp(a.fullness,-1,1);
  const o=m.outfit;
  if(o&&(!Object.hasOwn(namesForFabric,o.kind)||![o.base,o.inner,o.trim].every(rgb)||!['plaid','plain','stripe'].includes(o.pattern)||!Array.isArray(o.earrings)||o.earrings.length!==2))throw Error();
  for(const id of outfits)if([...el(id).options].some(o=>o.value===a[id]))profile[id]=a[id];
@@ -1658,6 +1763,9 @@ function updateClothes(a,m,point,pts,rgb,profile){
 }
 el('soft').oninput=()=>{if(!look.mesh)return;look.soft=el('soft').value/100;if(!el('soft').raf)el('soft').raf=requestAnimationFrame(()=>{el('soft').raf=0;applyLook()})};
 el('soft').onchange=changed;
+el('fullness').oninput=()=>{look.fullness=el('fullness').value/100;el('soft').oninput()};
+el('fullness').onchange=changed;
+el('autoFace').onclick=()=>{look.fullness=0;changed()};
 el('pick').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  const id=++stamp,url=URL.createObjectURL(file),im=new Image();e.target.value='';notice('');
@@ -1666,15 +1774,15 @@ el('pick').onchange=async e=>{
  try{
   im.src=url;await im.decode();
   if(stamp!==id)return;
-  const vision=await import('./doll.mjs');if(id!==stamp)return;
-  waitForImage('正在绘制捏捏，首次加载会久一点…');
+  const vision=await import('./doll-hd.mjs');if(id!==stamp)return;
+  waitForImage('正在绘制眉眼和发丝，首次加载稍久…');
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const a=await vision.avatar(im);
   if(id!==stamp)return;
   if(!a.mesh.paint)throw Error('未能完成卡通化。请检查网络，或换一张光线均匀的单人正脸照。');
   profiles[person]=a;changed();
   const o=a.mesh.outfit;
-  notice(o.visible?'已按照片搭配'+namesForFabric[o.kind]+'，可以继续微调':'照片里没看清衣服，先配了件圆领衫，可手动调整')
+  notice((a.mesh.paint.size===512?'高清造型':'标准造型')+' · '+(o.visible?'已按照片搭配'+namesForFabric[o.kind]:'没看清衣服，先配了件圆领衫'))
  }catch(error){
   console.warn(error);
   if(stamp===id)notice(/人脸|多人|正面|平视|未能完成/.test(error.message)?error.message:'加载失败，请检查网络或换一张清晰的正面照')
