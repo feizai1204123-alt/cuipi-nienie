@@ -345,7 +345,49 @@ body.night #bed{background:#ebe1ff}
 </div>
  <div id="credits"><button style="display:inline-flex;padding:2px 8px;font-size:11px;min-height:27px;margin-right:7px" id="restore">清除造型</button>本机绘制 · <a href="./toon/NOTICE.txt" target="_blank">DCT-Net</a> · <a href="./toon/LICENSE.txt" target="_blank">开源许可</a></div>
 </div>
-<div id="voices">
+<div id="voices"><style>
+#tools #voicePicker{display:flex;padding:4px;background:#f8e6df;gap:3px;border-radius:18px;margin:12px 0}
+#tools #voicePicker button{padding:8px 4px;font-size:13px;flex:1;color:#90505a;box-shadow:none;background:transparent;border-radius:15px;min-height:36px}
+#tools #voicePicker button[aria-pressed=true]{background:white;color:#c43b56;box-shadow:0 2px 6px #ae5c4f1d}
+#tools #capture p{margin:6px 0 9px}
+#tools #capture .readout{color:#773543;background:#fffef7;padding:12px 13px;border-radius:18px;font-size:15px;line-height:1.65;font-weight:bold;margin:6px 0 12px}
+#tools #readParts>div+div{border-top:1px dashed #efdbd4;margin-top:6px;padding-top:6px}
+#readParts b{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;margin-right:7px;background:#ffe2e1;color:#c14a60;border-radius:50%;font-size:12px}
+#tools #capture #consent{margin:10px 0 6px}
+#tools #capture #styleChoice{font-size:13px;font-weight:700}
+#tools #capture #speed{font-size:13px;font-weight:600;background:#fffdf9}
+#tools #capture #netSize,#tools #workNote{font-size:12px;color:#98535b}
+#tools #capture #netSize{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#tools #clearCache{padding:3px 6px;background:none;color:#aa3655;box-shadow:none;min-height:30px;font-size:12px;text-decoration:underline}
+#tools .voiceTag{display:inline-flex;border-radius:10px;background:#ffe5e4;padding:3px 7px;font-size:12px;font-weight:bold;color:#b43552;white-space:nowrap}
+#tools #soundRows{margin:10px 0 4px;display:flex;align-items:center;gap:7px;font-size:14px}
+#tools #soundRows span:empty{display:none}
+#tools #taskBar{width:100%;height:9px;accent-color:#f65a7b}
+#tools #tip:empty{display:none}
+#tools #tip{margin:6px 0 8px;font-size:13px;color:#a7344f}
+#tools #takes .generated button:not(:disabled){color:#b93151;background:#ffe3e4}
+#tools #takes .generated{gap:4px}
+#tools #approve,#tools #tapBack{margin:8px 0}
+#tools #synthTitle{display:none}
+#tools #capture #voiceTime{font-size:13px;color:#b13450;font-weight:700}
+#tools #capture #makeVoice.live{background:linear-gradient(#ff7384,#dd3954)}
+#tools #lastTools button{font-size:13px;flex:1;padding:8px 4px}
+#tools #lastTools{margin-top:14px}
+#tools #tapBack{width:100%}
+#tools #taskStatus{background:#ffece8;border-radius:18px;padding:11px 13px}
+#tools #workNote{line-height:1.5;margin:5px 0}
+#tools #capture #quickCopy{font-size:13px}
+#tools #capture strong{font-size:16px}
+#mic[data-task]{font-size:13px}
+#mic[data-task] svg{display:none}
+#mic[data-task=ready]{color:#be3954;background:#fff2eb}
+@media(max-width:350px){#tools #voicePicker button{font-size:12px}#tools #capture .readout{font-size:13px;padding:10px 7px}}
+</style>
+<div id="voicePicker" role="group" aria-label="录声音方式">
+<button aria-pressed="true" id="rawTab">原声速录</button>
+<button aria-pressed="false" id="aiTab">AI 换台词</button>
+<button aria-pressed="false" id="nightTab">晚安原声</button>
+</div>
 <style>
 #tools #nightBox{background:linear-gradient(120deg,#ffe7e3,#ffeef4 80%,#ffebdb);border-radius:21px;padding:13px 14px;margin:4px 0 15px;box-shadow:inset 0 0 0 1px #f6c9cd66}
 #nightBox .nightTitle{display:flex;align-items:center;gap:7px;color:#7b3b4c;font-size:16px}
@@ -381,24 +423,40 @@ body.night #bed{background:#ebe1ff}
   </div>
   <p id="nightStatus" role="status"></p>
 </section>
-<strong id="synthTitle">AI 配音</strong>
 
+<div id="soundStudio">
 <div id="capture">
-<p>请用自己的声音读完下面这段话，约 5～9 秒。</p>
-<p id="sampleLine" style="font-size:16px;color:#8b3349;background:#ffe4e1;padding:9px 14px;border-radius:14px;font-weight:700;">今天阳光真好，我们一起去公园散步吧。</p>
-<p>首次生成需加载约 200 MB，建议使用 Wi-Fi。合成期间请保持网页打开。录音在设备上处理，不上传。</p>
-<label id="consent"><input id="own" type="checkbox">我确认是本人声音，同意合成三句 AI 配音。</label>
-<div class="row"><button class="hot" id="makeVoice">录一段，生成三句</button><button id="loadVoice">选录音</button></div>
-<input id="importVoice" type="file" accept="audio/*" hidden>
-<meter hidden id="level" max="1"></meter>
-<p id="words"></p>
+ <div id="directMode">
+  <strong>读一遍，捏一下就能听</strong>
+  <p id="quickCopy"><span class="voiceTag">免下载模型</span> 每句之间停 1 秒，自动分成三段原声。只录本人或获授权的声音，最长 18 秒。</p>
+  <div class="readout" id="readParts"></div>
+ </div>
+ <div id="smartMode" hidden>
+  <strong>给我一句样音，我来说三句</strong>
+  <p>用本人的声音自然读完这句话，约 3～4 秒。选录音时也请使用这句话。</p>
+  <div class="readout" id="sampleLine">今天辛苦啦，给你揉揉肩。</div>
+  <div id="styleChoice" class="row"><label for="speed">合成方式</label><select id="speed"><option value="2">极速 · 可能有电子感</option><option value="3" selected>均衡 · 推荐</option><option value="4">细致 · 耗时较长</option></select></div>
+  <div id="netSize"><span id="netTip">首次约 200 MB，建议连接 Wi-Fi。</span><button id="clearCache" hidden>清模型缓存</button></div>
+  <label id="consent"><input id="own" type="checkbox">我确认是本人录音，同意仅在本机合成三句 AI 配音。</label>
+ </div>
+ <div class="row"><button class="hot" id="makeVoice">一口气录三句</button><button id="loadVoice">选录音</button></div>
+ <input id="importVoice" type="file" accept="audio/*" hidden>
+ <meter hidden id="level" max="1"></meter>
+ <p id="words" hidden></p>
+</div>
+<div id="taskStatus" hidden><strong id="jobLine">准备配音</strong>
+ <progress max="100" id="taskBar" aria-label="模型加载进度" hidden></progress>
+ <p id="workNote">做好一句就能试听。可以回去捏捏，请保留这个页面。</p>
 </div>
 <p id="tip" role="status"></p>
+<div id="soundRows"><strong>捏捏台词</strong><span id="sourceTag" class="voiceTag"></span></div>
 <div id="takes"></div>
 <div id="approve" hidden><div class="row"><button id="useVoice" class="hot">用这组声音</button><button id="discard">放弃</button></div></div>
-<div class="row"><button id="exportPack">备份角色</button><button id="loadPack">导入角色</button><button id="erase">清除配音</button></div>
+<div class="row" id="lastTools"><button id="exportPack">备份角色</button><button id="loadPack">导入角色</button><button id="erase">清除配音</button></div>
 <input id="pack" hidden type="file" accept=".json,application/json">
-<p>两位角色的造型和声音分开保存在本机。备份包含造型和三句 AI 配音，不包含晚安原声。</p>
+<p>录音仅在本机处理。备份包含造型和已采用的三句配音，不含晚安原声。</p>
+</div>
+
 </div>
 </div></section><script>
 'use strict';
@@ -766,9 +824,9 @@ function speakLine(index){
  stopVoice();current=index;let id=speechSeq;
  const event=index>=18, v=event?index-18:-1;
  voiceSince=performance.now();moodStart=time;emotion=event?(v<=2?0:v>=6?2:1):index<6?0:index<12?1:2;
- const own=event?(v===9?nightTakes[person]:null):takes[person][emotion];
+ const own=event?(v===9?nightTakes[person]:v===0?takes[person][0]:v===11?takes[person][2]:null):takes[person][emotion];
  const alt=event?v:person?girlLine[index]:-1;
- let text=own?(event?'晚安，听听我的原声 ♡':words[emotion]):alt<0?lines[index]:alt===1&&person?'老公大人，饶命啊！':phrases[alt];
+ let text=own?(v===9?'晚安，听听我的原声 ♡':words[emotion]):alt<0?lines[index]:alt===1&&person?'老公大人，饶命啊！':phrases[alt];
  const audioIndex=alt<0?index:18+person*12+alt;
 
 
@@ -1890,16 +1948,16 @@ function restoreLocal(){
 }
 function stopSample(){if(previewSource){try{previewSource.stop()}catch{}previewSource=null}}
 function openTools(photo){
- stamp++;stopVoice();releaseAll();specialUntil=-10;setNight(false);notice('');emotion=1;moodStart=-9;
+ stamp++;el('closeTools').textContent='完成';stopVoice();releaseAll();specialUntil=-10;setNight(false);notice('');emotion=1;moodStart=-9;
  waitForImage(false);el('panel').scrollTop=0;el('adjust').open=false;el('tools').hidden=false;el('title').textContent=names[person]+(photo?'的造型':'的声音');
  press=shake=pinch=moveX=moveY=0;el('maker').hidden=!photo;el('voices').hidden=photo;listVoices();applyLook()
 }
-function closeTools(){if((working||draft||rec)&&!confirm('退出会丢弃未保存的录音和配音，确定退出吗？'))return;
- stamp++;working=false;controller?.abort();draft=null;el('words').textContent='';el('own').checked=false;pending=false;stopSample();if(rec)finish(true);el('tools').hidden=true;press=shake=pinch=0;el('pick').value='';el('importVoice').value='';listVoices();if(company){lastTip=-1;refreshHints()}
+function closeTools(){if(el('tools').hidden)return;if(rec&&!confirm('放弃正在录制的声音吗？'))return;
+ stamp++;if(!task&&engine&&!engine.ready)releaseEngine();el('words').textContent='';el('own').checked=false;pending=false;stopSample();if(rec)finish(true);el('tools').hidden=true;press=shake=pinch=0;el('pick').value='';el('importVoice').value='';listVoices();if(company){lastTip=-1;refreshHints()}
 }
 el('closeTools').onclick=closeTools;
 
-el('dress').onclick=()=>openTools(true);el('mic').onclick=()=>openTools(false);
+el('dress').onclick=()=>openTools(true);el('mic').onclick=openSound;
 el('choose').onclick=()=>el('pick').click();
 function changed(){applyLook();save('p'+person,look)}
 el('restore').onclick=()=>{if(!confirm('清除这个人物的本机造型？已保存的配音会保留。'))return;notice('');stamp++;waitForImage(false);profiles[person]={...defaults[person]};changed();freshLook()};
@@ -1995,7 +2053,7 @@ el('pick').onchange=async e=>{
 function wake(){if(mode!==0){mode=0;playing=true;sound.dataset.mode='0';el('modeName').textContent='有声';sound.setAttribute('aria-label','切换为仅沙沙声')}
  unlock();if(master)master.gain.value=.68;stopVoice();stopSample()}
 function asBuffer(t){let b=audioCtx.createBuffer(1,t.pcm.length,t.rate);b.getChannelData(0).set(t.pcm);return b}
-function keep(i,a,rate){if(i===9)return keepNight(a,rate);
+function keep(i,a,rate){if(i===9)return keepNight(a,rate);if(i===7)return splitTake(a,rate);if(a.length>rate*10)return notice('请选择 10 秒内的样音。');
  const n=Math.min(a.length,rate*10);let peak=0,lo=n,hi=0;
  for(let j=0;j<n;j++){let v=abs(a[j]);peak=max(v,peak);if(v>.006){lo=min(j,lo);hi=j}}
  if(peak<.009||hi-lo<rate*.14){notice('声音太小或太短，请靠近一点再录');return}
@@ -2017,82 +2075,297 @@ async function record(i){
  if(id!==stamp){stream.getTracks().forEach(t=>t.stop());return}
  await audioCtx.resume();if(id!==stamp){stream.getTracks().forEach(t=>t.stop());return}
  let source=audioCtx.createMediaStreamSource(stream),node=audioCtx.createScriptProcessor(2048,1,1),rate=audioCtx.sampleRate;
- let r=rec={i,source,node,stream,rate,pcm:new Float32Array(rate*10),n:0};
+ const limit=i===7?18:10;
+ let r=rec={i,source,node,stream,rate,pcm:new Float32Array(rate*limit),n:0};
  el('level').hidden=false;pending=false;listVoices();
  node.onaudioprocess=e=>{
  if(rec!==r)return;
  let a=e.inputBuffer.getChannelData(0),b=a.subarray(0,r.pcm.length-r.n);r.pcm.set(b,r.n);r.n+=b.length;
  let v=0;for(let j=0;j<a.length;j++)v=max(v,abs(a[j]));el('level').value=v*2.5;
- notice('正在录音 · '+(r.n/rate).toFixed(1)+' / 10 秒');if(r.n>=r.pcm.length)finish(false)
+ notice('正在录音 · '+(r.n/rate).toFixed(1)+' / '+limit+' 秒');if(r.n>=r.pcm.length)finish(false)
  };
- source.connect(node);node.connect(audioCtx.destination);r.timer=setTimeout(()=>finish(false),10500);
+ source.connect(node);node.connect(audioCtx.destination);r.timer=setTimeout(()=>finish(false),limit*1000+500);if(i===0)prewarm();
  }catch{stream?.getTracks().forEach(t=>t.stop());if(rec)finish(true);if(id===stamp)notice('麦克风不可用，请在系统浏览器允许录音，或导入已有录音')}
  finally{if(id===stamp){pending=false;listVoices()}}
 }
 function finish(cancel){
  let r=rec;if(!r)return;rec=null;clearTimeout(r.timer);r.node.onaudioprocess=null;r.stream.getTracks().forEach(t=>t.stop());r.source.disconnect();r.node.disconnect();el('level').hidden=true;
- if(!cancel)keep(r.i,r.pcm.subarray(0,r.n),r.rate);listVoices()
+ if(!cancel)keep(r.i,r.pcm.subarray(0,r.n),r.rate);if(r.i===0&&!task&&engine&&!engine.ready)releaseEngine();listVoices()
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pending)stamp++;pending=false;stopSample();finish(true);listVoices()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTools()});
 
-const keyVoice='device';
-let draft=null,working=false,controller;
-const words=['宝宝，我错啦，对不起呀。','别不开心啦，我陪着你呢。','来，给你一个大大的抱抱！'];
-if(!navigator.mediaDevices?.getUserMedia){
- el('makeVoice').hidden=true;
- el('capture').querySelector('p').textContent='请用系统录音机读下面的文字，再选取录音，也可以在 Safari 或 Chrome 打开链接录音。'
+// Three readings in one take. No recognition, network, or model required.
+function splitThree(pcm,rate){
+  const fail=()=>{throw Error('没分清三句话。请一口气读完每句，句子之间停 1 秒。')};
+  if(!pcm||!Number.isFinite(rate)||rate<8000||rate>96000||!pcm.length)
+    throw Error('录音格式不支持，请换一段录音。');
+  if(pcm.length>18*rate)throw Error('请把三句话录在 18 秒以内。');
+  if(pcm.length<rate*3)fail();
+
+  // Measure 10 ms blocks after removing DC and low microphone rumble.
+  const hop=Math.round(rate/100), energy=[], pole=Math.exp(-2*Math.PI*65/rate);
+  const clean=new Float32Array(pcm.length);
+  let dc=pcm[0];
+  for(let k=0;k<pcm.length;k+=hop){
+    const stop=Math.min(pcm.length,k+hop);let power=0;
+    for(let i=k;i<stop;i++){
+      const v=pcm[i]-dc;dc+=(1-pole)*v;
+      clean[i]=v;power+=v*v;
+    }
+    if(!Number.isFinite(power))throw Error('录音损坏，请重新录制。');
+    energy.push(Math.sqrt(power/(stop-k)));
+  }
+  const sorted=energy.slice().sort((a,b)=>a-b);
+  const floor=sorted[Math.floor(sorted.length*.1)], voice=sorted[Math.floor(sorted.length*.95)];
+  if(voice<.003)throw Error('声音太轻了，靠近麦克风再试试。');
+  if(voice<floor*2.6)throw Error('背景声太大，换个安静的地方再试试。');
+  const gate=Math.max(.0012,2.1*floor,.05*voice);
+  // Ignore clicks and short breaths. Bridge quiet consonants within a word.
+  const runs=[];
+  let start=-1, end=-1, count=0;
+  function finishRun(){
+    if(count>=8)runs.push({start,end,count});
+    start=-1;count=0;
+  }
+  for(let i=0;i<energy.length;i++){
+    if(energy[i]<gate)continue;
+    if(start>=0&&i-end>12)finishRun();
+    if(start<0)start=i;
+    end=i+1;count++;
+  }
+  finishRun();
+  const gaps=[];
+  for(let i=1;i<runs.length;i++){
+    const size=runs[i].start-runs[i-1].end;
+    if(size>=52)gaps.push({i,size});
+  }
+  gaps.sort((a,b)=>b.size-a.size);
+  if(gaps.length<2||gaps.length>2&&gaps[2].size>gaps[1].size*.78)fail();
+  const cuts=[0,...gaps.slice(0,2).map(g=>g.i).sort((a,b)=>a-b),runs.length];
+  const ranges=[];
+  for(let k=0;k<3;k++){
+    const seq=runs.slice(cuts[k],cuts[k+1]), a=seq[0].start, b=seq[seq.length-1].end;
+    if(b-a<72||seq.reduce((n,r)=>n+r.count,0)<42)fail();
+    ranges.push([Math.max(0,(a-15)*hop),Math.min(pcm.length,(b+20)*hop)]);
+  }
+  // Windowed-sinc conversion with cached fractional phases, limiting aliasing
+  // on both 44.1 kHz and 48 kHz phones. Keep the shortest consonants intact.
+  const ratio=rate/24000, cutoff=Math.min(1,.91/ratio);
+  const radius=Math.ceil(6/cutoff), coeffs=[];
+  function kernel(phase){
+    if(coeffs[phase])return coeffs[phase];
+    const h=new Float32Array(radius*2);let sum=0;
+    for(let j=0;j<h.length;j++){
+      const t=j-radius+1-phase/128, x=Math.PI*t*cutoff;
+      const v=(x?Math.sin(x)/x:1)*(.5+.5*Math.cos(Math.PI*t/radius));
+      h[j]=v;sum+=v;
+    }
+    for(let j=0;j<h.length;j++)h[j]/=sum;
+    return coeffs[phase]=h;
+  }
+  return ranges.map(([lo,hi])=>{
+    const out=new Float32Array(Math.round((hi-lo)/ratio));
+    if(rate===24000)out.set(clean.subarray(lo,hi));
+    else for(let i=0;i<out.length;i++){
+      const t=i*ratio, ix=Math.floor(t), h=kernel(Math.round((t-ix)*128));
+      const p=lo+ix-radius+1, stop=Math.min(hi-p,h.length);
+      let y=0;for(let j=Math.max(0,lo-p);j<stop;j++)y+=h[j]*clean[p+j];
+      out[i]=y;
+    }
+    let peak=0;
+    for(let i=0;i<out.length;i++)peak=Math.max(peak,Math.abs(out[i]));
+    if(!(peak>.004))fail();
+    const gain=Math.min(10,.9/peak);
+    for(let i=0;i<out.length;i++)out[i]*=gain*Math.min(1,i/192,(out.length-1-i)/288);
+    return out;
+  });
 }
-el('makeVoice').onclick=()=>{if(rec)finish(false);else if(el('own').checked)record(0);else notice('请先确认是本人录音并同意合成')};
-el('loadVoice').onclick=()=>{if(!el('own').checked)return notice('请先确认是本人录音并同意合成');el('importVoice').click()};
-function showVoice(){
- const list=el('takes');list.replaceChildren();const busy=!!rec||pending||working;
- el('own').disabled=busy;el('loadVoice').disabled=busy||!!draft;el('makeVoice').disabled=working||pending||!!draft;
- el('makeVoice').classList.toggle('live',!!rec);
- el('makeVoice').textContent=working?'正在合成三句…':rec?(keyVoice?'停止并生成':'停止录音'):pending?'准备录音…':keyVoice?'录一段，生成三句':'录制本人样音';
- el('approve').hidden=!draft;el('useVoice').disabled=busy;el('discard').disabled=busy;
- for(let id of ['exportPack','erase','loadPack'])el(id).disabled=busy||!!draft;
- const set=draft||takes[person];
- for(let i=0;i<3;i++){
- let box=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');box.className='generated';
- t.textContent=words[i];b.textContent=set[i]?'试听':'待生成';b.disabled=!set[i]||busy;b.onclick=()=>{wake();if(!audioCtx)return;
- let s=audioCtx.createBufferSource();s.buffer=asBuffer(set[i]);s.connect(master);s.start();previewSource=s};
- box.append(t,b);list.append(box)
+
+// Recordings stay in this page. A single engine is shared briefly between generations.
+const words=['宝宝，我错啦，对不起呀。','别不开心啦，我陪着你呢。','来，给你一个大大的抱抱！'];
+const CACHE_V='nienie-zipvoice-186119433-v1', views=['raw','raw'], proposals=[null,null], feedback=['',''];
+let working=false,draft=null,engine=null,engTimer=null,task=null,nextTask=0,loadedParts=-1;
+const micText=el('mic').lastChild;
+const panelForVoice=()=>!el('tools').hidden&&!el('voices').hidden;
+const jobsForMe=()=>task?.owner===person?task:null;
+function updateBadge(){
+ const job=jobsForMe(), set=proposals[person],m=el('mic');
+ if(!job&&!set){delete m.dataset.task;micText.textContent=feedback[person]?'查看配音':'录声音';return}
+ m.dataset.task=job?'work':'ready';
+ micText.textContent=job?(set?.length?'试听 '+set.length+'/3':'配音中…'):'试听配音'
+}
+function syncRole(){
+ working=!!jobsForMe();draft=proposals[person];updateBadge()
+}
+function viewMode(name){
+ if(rec||pending)return;
+ if(views[person]===name)return;
+ views[person]=name;el('own').checked=false;stopSample();feedback[person]='';listVoices();el('tip').textContent='';
+ if(name==='ai')readCache()
+}
+function openSound(){
+ syncRole();if(working||draft)views[person]=draft?.[0]?.raw?'raw':'ai';
+ openTools(false);el('tip').textContent=feedback[person];
+ if(views[person]==='ai')readCache()
+}
+function cacheLabel(){
+ el('netTip').textContent=engine?.ready?'模型已就绪，可直接合成。':loadedParts===12?'语音模型已缓存，缺失文件会重新下载。':loadedParts>0?'模型已缓存 '+loadedParts+'/12，继续时补齐。':'首次约 200 MB，建议连接 Wi-Fi。';
+ el('clearCache').hidden=loadedParts<=0||!!task||!!rec||!!pending
+}
+async function readCache(){
+ try{
+  if(!self.caches||!await caches.has(CACHE_V)){loadedParts=0}
+  else{const store=await caches.open(CACHE_V);loadedParts=(await store.keys()).filter(a=>/\/part\d\d$/.test(a.url)).length}
+ }catch{loadedParts=-1}
+ cacheLabel()
+}
+el('clearCache').onclick=async()=>{
+ if(task||rec||pending)return;
+ releaseEngine();
+ try{await caches.delete(CACHE_V);await readCache();notice('已清理配音模型缓存，已保存的声音不变。')}catch{notice('请在浏览器内清理缓存。')}
+};
+function previewTake(t){
+ stopSample();wake();if(!audioCtx||!t)return;
+ const src=audioCtx.createBufferSource();src.buffer=asBuffer(t);src.connect(master);
+ src.onended=()=>{if(previewSource===src)previewSource=null};src.start();previewSource=src
+}
+function refreshTask(){
+ const j=jobsForMe(), inV=panelForVoice();
+ if(inV){
+  el('jobLine').textContent=j?.status||'正在准备声音…';
+  el('taskBar').hidden=!j||j.pct==null;
+  if(j&&j.pct!=null)el('taskBar').value=j.pct;
+  el('closeTools').textContent=j?'先去捏捏':'完成';
  }
+ updateBadge()
+}
+function showVoice(){
+ syncRole();
+ const job=jobsForMe(),set=draft||takes[person], view=views[person],raw=view==='raw',night=view==='night';
+ const active=!!rec||pending, locked=active||!!draft||working;
+ for(let [id,val] of [['rawTab','raw'],['aiTab','ai'],['nightTab','night']]){
+  let btn=el(id);btn.setAttribute('aria-pressed',String(view===val));btn.disabled=locked&&view!==val
+ }
+ el('nightBox').hidden=!night;el('soundStudio').hidden=night;
+ el('capture').hidden=!!draft||working;
+ el('smartMode').hidden=raw;el('directMode').hidden=!raw;
+ el('own').disabled=locked;el('speed').disabled=locked;
+ const conflict=!!task&&!job&&!raw;
+ el('loadVoice').disabled=locked||conflict;el('makeVoice').disabled=pending||working||!!draft||conflict;
+ el('makeVoice').hidden=!navigator.mediaDevices?.getUserMedia;
+ el('makeVoice').classList.toggle('live',!!rec);
+ el('makeVoice').textContent=rec?(raw?'停止并分句':'停止并生成'):pending?'准备中…':conflict?'另一位正在合成':raw?'一口气录三句':'录样音，生成三句';
+ el('approve').hidden=!draft&&!working;el('useVoice').disabled=!draft||draft.length!==3||working;
+ el('discard').textContent=working?'取消合成':'放弃';el('discard').disabled=active;
+ el('taskStatus').hidden=!working;
+ for(let id of ['exportPack','erase','loadPack'])el(id).disabled=locked;
+ el('erase').disabled=locked||!takes[person].length;
+ const list=el('takes');list.replaceChildren();
+ const showRows=!!working||!!draft||takes[person].length>0||!raw;
+ el('sourceTag').textContent=working?'生成中 '+set.length+'/3':draft?(draft[0]?.raw?'原声试听':'AI 试听'):set.length?(set[0]?.raw?'原声 · 已使用':'AI 配音 · 已使用'):'';
+ el('soundRows').hidden=list.hidden=!showRows;
+ for(let i=0;i<3;i++){
+  const box=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');box.className='generated';
+  t.textContent=words[i];b.textContent=set[i]?'试听':working?'等待中':'待生成';b.disabled=!set[i]||active;b.onclick=()=>previewTake(set[i]);
+  box.append(t,b);list.append(box)
+ }
+ refreshTask();cacheLabel()
 }
 function listVoices(){showVoice();syncNight()}
+el('rawTab').onclick=()=>viewMode('raw');el('aiTab').onclick=()=>viewMode('ai');el('nightTab').onclick=()=>viewMode('night');
+words.forEach((w,i)=>{const d=document.createElement('div'),n=document.createElement('b');n.textContent=i+1;d.append(n,w);el('readParts').append(d)});
+function captureSlot(){
+ if(views[person]==='raw')return 7;
+ if(!el('own').checked){notice('请先确认是本人声音并同意合成。');return -1}
+ return 0
+}
+el('makeVoice').onclick=()=>{if(rec){finish(false);return}const i=captureSlot();if(i>=0)record(i)};
+el('loadVoice').onclick=()=>{let slot=captureSlot();if(slot>=0){importSlot=slot;el('importVoice').click()}};
+function splitTake(a,rate){
+ try{
+  stopSample();
+  const cuts=splitThree(a,rate);
+  if(cuts.some(x=>x.length>240000))throw Error('有一段超过了 10 秒，请重录。');
+  proposals[person]=cuts.map(v=>({...packVoice(v),raw:true}));
+  feedback[person]='分好三句啦，听听每句有没有切对。';listVoices();notice(feedback[person])
+ }catch(e){notice(e.message||'请在三句之间停 1 秒，再试一次。')}
+}
+function releaseEngine(){
+ clearTimeout(engTimer);engine?.w.terminate();engine=null
+}
+function idleEngine(){
+ clearTimeout(engTimer);
+ engTimer=setTimeout(()=>{if(!task){releaseEngine();cacheLabel()}},45000)
+}
+function finishTask(error){
+ const j=task;if(!j){if(error)releaseEngine();return}
+ clearTimeout(j.timer);task=null;
+ if(error){releaseEngine();proposals[j.owner]=null}
+ else idleEngine();
+ feedback[j.owner]=error||'三句 AI 配音已完成，试听后可以使用。';
+ syncRole();
+ if(j.owner===person&&panelForVoice()){listVoices();el('tip').textContent=feedback[person]}
+ readCache()
+}
+function getEngine(){
+ clearTimeout(engTimer);
+ if(engine)return engine;
+ const w=new Worker('./voice/quick.js?v=8'), en=engine={w,ready:false,status:'准备本机配音…',pct:null};
+ w.onerror=()=>{if(engine===en)finishTask('请检查网络或可用内存，也可以试试免下载的原声速录。')};
+ w.onmessage=({data:d})=>{
+  if(en!==engine)return;
+  if(d.error){finishTask(d.error==='download'?'加载中断，重试时会复用已缓存的部分。':'本机合成未成功，可换清晰的短样音重试。');return}
+  if(d.ready){en.ready=true;en.pct=null;en.status='正在准备台词…';cacheLabel();return}
+  const j=task;
+  if(d.status){
+   en.status=d.status;en.pct=d.progress;
+   if(j){j.status=en.status;j.pct=en.pct;if(j.owner===person)refreshTask()}
+   return
+  }
+  if(!j||j.id!==d.id)return;
+  if(d.clip){
+   const arr=proposals[j.owner];
+   if(!arr||arr.length!==d.index||arr.length>=3)return finishTask('生成中断，请再试一次。');
+   arr.push(packVoice(d.clip));syncRole();
+   if(j.owner===person&&panelForVoice())listVoices()
+  }
+  if(d.done)finishTask(proposals[j.owner].length===3?'':'生成中断，请再试一次。')
+ };
+ w.postMessage({kind:'warm'});return en
+}
+function prewarm(){
+ if(task||!el('own').checked||views[person]!=='ai')return;
+ try{getEngine();idleEngine()}catch{releaseEngine()}
+}
+function createSet(pcm,rate){
+ if(task)return notice('另一组台词还在生成，请稍候。');
+ if(!el('own').checked)return notice('需要本人授权才能生成。');
+ if(pcm.length<rate*1.85)return notice('请自然读完样音，推荐 3～4 秒。');
+ if(pcm.length>rate*8)return notice('样音太长，请只读示例这句话。');
+ stopSample();feedback[person]='';notice('');
+ const j=task={id:++nextTask,owner:person,steps:Number(el('speed').value)};
+ proposals[person]=[];j.timer=setTimeout(()=>finishTask('配音超时，换稳定的网络重试或使用原声速录。'),480000);
+ try{
+  const en=getEngine();j.status=en.status;j.pct=en.pct;
+  listVoices();
+  en.w.postMessage({kind:'run',id:j.id,pcm,rate,ref:el('sampleLine').textContent,words,steps:j.steps},[pcm.buffer])
+ }catch(e){finishTask('浏览器无法启动本机配音，请用原声速录或系统浏览器。')}
+}
+function discardVoice(){
+ stopSample();
+ if(jobsForMe()){finishTask('已取消，原来的声音不变。');feedback[person]='';updateBadge()}
+ else{proposals[person]=null;feedback[person]='';notice('已放弃，原配音不变。');listVoices()}
+}
+window.addEventListener('pagehide',()=>{if(task)finishTask('离开页面后合成已停止。');releaseEngine()});
+
+
 async function unpack(s){
  if(typeof s!=='string'||s.length>900000||!s.startsWith('UklGR'))throw Error('文件格式不对');
  let wav=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),d=new DataView(wav.buffer);
  if(d.getUint16(20,true)!==1||d.getUint16(22,true)!==1||d.getUint16(34,true)!==16||d.getUint32(24,true)!==24000||d.getUint32(36)!==0x64617461||d.getUint32(40,true)!==wav.length-44)throw Error('无效声音');
  const pcm=Float32Array.from(new Int16Array(wav.buffer,44),n=>n/32768);
  return {pcm,rate:24000,wav:s}
-}
-async function createSet(pcm,rate){
- if(pcm.length<rate*3.2)return notice('请说长一点，推荐 4 到 9 秒');
- if(!el('own').checked)return notice('需要本人授权才能生成');
-
- const id=++stamp;working=true;draft=null;listVoices();stopSample();notice('正在准备配音…');
- let w,deadline,ref=el('sampleLine').textContent;
- try{
-  const samples=await new Promise((resolve,reject)=>{
-   w=new Worker('./voice/worker.js');
-   controller={abort(){reject(Error('cancelled'))}};
-   deadline=setTimeout(()=>reject(Error('合成超时，请在网络稳定时重试。')),480000);
-   w.onerror=()=>reject(Error('设备可用内存不足或模型加载失败，请用系统浏览器重试。'));
-   w.onmessage=({data})=>{
-    if(id!==stamp)return;
-    if(data.status)notice(data.status);
-    else if(data.error)reject(Error('模型未加载或设备不兼容，请用新版 Safari 或 Chrome 重试。'));
-    else if(data.clips)resolve(data.clips)
-   };
-   w.postMessage({pcm,rate,ref,words},[pcm.buffer])
-  });
-  if(id!==stamp)return;
-  draft=samples.map(packVoice);
-  notice('AI 配音已生成。试听后点「用这组声音」。');
- }catch(e){if(id===stamp)notice(e.message.includes('请')?e.message:'生成失败，请重新打开页面再试')}
- finally{clearTimeout(deadline);w?.terminate();if(id===stamp){controller=null;working=false;listVoices()}}
 }
 function packVoice(pcm){
  const a=new ArrayBuffer(44+2*pcm.length),v=new DataView(a);
@@ -2106,16 +2379,16 @@ function packVoice(pcm){
  return {pcm,rate:24000,wav:btoa(binary)}
 }
 function storeSet(data){
- stopSample();takes[person]=data;current=-1;voiceSince=-1e5;turn=0;draft=null;
+ stopSample();proposals[person]=null;feedback[person]='';takes[person]=data;current=-1;voiceSince=-1e5;turn=0;draft=null;
  for(let i=0;i<3;i++)save('v'+person+i,data[i]);
  listVoices();say(data.length?'捏一下，听我的新台词':'捏捏我的脸，听我说')
 }
-el('useVoice').onclick=()=>{if(draft){storeSet(draft);closeTools()}};
-el('discard').onclick=()=>{stopSample();draft=null;el('words').textContent='';notice('已放弃，原配音不变');listVoices()};
-el('erase').onclick=()=>{if(confirm('清除当前角色的三句合成配音？')){storeSet([]);notice('已恢复默认配音')}};
+el('useVoice').onclick=()=>{if(draft?.length===3&&!working){storeSet(draft);closeTools()}};
+el('discard').onclick=discardVoice;
+el('erase').onclick=()=>{if(confirm('清除当前角色的三句配音？')){storeSet([]);notice('已恢复默认配音')}};
 el('exportPack').onclick=()=>{
  if(look.mesh&&!confirm('角色包包含卡通人像、造型数据和配音。请妥善保管。继续备份吗？'))return;
- let pack={version:1,look:{...look,style:look.style===3?0:look.style,h:look.h===4?1:look.h,s:look.s===4?0:look.s,chosen:[look.style,look.h,look.s]},clips:takes[person].map(v=>v.wav)};
+ let pack={version:1,look:{...look,style:look.style===3?0:look.style,h:look.h===4?1:look.h,s:look.s===4?0:look.s,chosen:[look.style,look.h,look.s]},raw:!!takes[person][0]?.raw,clips:takes[person].map(v=>v.wav)};
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack)],{type:'application/json'}));a.download=names[person]+'的捏捏.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 };
 el('loadPack').onclick=()=>el('pack').click();
@@ -2125,7 +2398,7 @@ el('pack').onchange=async e=>{
  if(f.size>4800000)throw Error();
  let p=JSON.parse(await f.text()),a=p.look;
  if(p.version!==1||!Array.isArray(p.clips)||![0,3].includes(p.clips.length)||!/^#[a-f0-9]{6}$/i.test(a.accent)||![0,1,2].includes(a.style)||![0,1,2,3].includes(a.h)||![0,1,2,3].includes(a.s)||!Number.isFinite(a.eye)||!Number.isFinite(a.gap))throw Error();
- let data=await Promise.all(p.clips.map(unpack));
+ let data=await Promise.all(p.clips.map(unpack));if(p.raw===true)for(const t of data)t.raw=true;
  if(id!==stamp||!confirm('用这个角色包替换当前人物的造型和配音？'))return;
  let incoming={style:a.style,h:a.h,s:a.s,gap:clamp(a.gap,43,55),eye:clamp(a.eye,.8,1.2),accent:a.accent,suit:!!a.suit,marked:!!a.marked,glasses:!!a.glasses};
  if(a.mesh){
@@ -2739,7 +3012,7 @@ function refreshHints(){
  if(!company)return;
  const n=bedtime?4:Math.floor(time/4)%4;
  if(n===lastTip)return;lastTip=n;
- hint.textContent=['摸摸头顶，看我脸红','按住不放，听我说想你','两根手指一起捏捏脸','快速点三下，听我撒娇',nightTakes[person]?'正在陪你入睡 · 晚安原声':'在「录声音」里换成你的晚安'][n]
+ hint.textContent=['摸摸头顶，看我脸红','按住不放，听我说想你','两根手指一起捏捏脸','快速点三下，听我撒娇',nightTakes[person]?'正在陪你入睡 · 晚安原声':'点「录声音」选晚安原声'][n]
 }
 function progress(){
  const n=num(), v=company?softTouches[person]:n;
@@ -2763,7 +3036,7 @@ function clearMotion(){
 }
 function saveBoard(){if(!company&&cells.length)boards[person]={cells,broken}}
 function goTo(next,p){
- saveBoard();clearMotion();company=next;person=p;
+ saveBoard();clearMotion();company=next;person=p;syncRole();
  stopSample();voiceSince=-10000;emotion=1;turn=0;cursor.fill(0);moodStart=-10;
  document.body.classList.toggle('together',company);
  el('survive').setAttribute('aria-pressed',String(!company));el('company').setAttribute('aria-pressed',String(company));
